@@ -43,12 +43,22 @@ export function courtLayout(index){
 }
 
 export const focusAreas=[
- {id:'overview',name:'Condomínio completo',type:'Implantação',copy:'Blocos residenciais entre pátios ajardinados, piscina orgânica e áreas esportivas.',point:[396,315],radius:123},
+ {id:'overview',name:'Condomínio completo',type:'Implantação',copy:'Dois blocos residenciais entre jardins, piscinas e quadras. Use o menu para explorar a maquete ou iniciar o tour.',point:[372,284],radius:123},
  {id:'water',name:'Clube e piscinas',type:'Lazer',copy:'A prainha azul-clara tem espreguiçadeiras dentro d’água. A parte mais funda acompanha o contorno em azul-escuro.',point:[418,388],radius:43},
  {id:'garden',name:'Bloco Jardim',type:'Residencial',copy:'O edifício da esquerda é independente do hall. Os passeios ligam o jardim, os pergolados e o deck da piscina.',point:[174,388],radius:49},
  {id:'patio',name:'Bloco Pátio',type:'Residencial',copy:'Bloco nordeste voltado para um pátio com praça circular, pergolado e árvores floridas.',point:[526,145],radius:45},
  {id:'sports',name:'Quadra e campo',type:'Esporte',copy:'Quadra poliesportiva com marcações de tênis, basquete e futebol. Uma calçada curva contorna o campo gramado até a entrada.',point:[559,459],radius:41},
  {id:'east',name:'Pavilhão e portaria',type:'Áreas comuns',copy:'Pavilhão vazado, espelho d’água, portaria com cobertura verde e passeios de acesso pela rua leste.',point:[593,310],radius:30}
+];
+export const overviewBounds=[
+ ...[[0,221],[0,554],[735,554],[735,-17],[367,-17],...sitePlan].map(point=>{
+  const [x,z]=pt(point);
+  return [x,0,z];
+ }),
+ ...[[76,289],[332,291],[262,486],[395,59],[655,69],[598,257]].map(point=>{
+  const [x,z]=pt(point);
+  return [x,11,z];
+ })
 ];
 
 const heading=(from,to)=>Math.atan2(wx(to[0])-wx(from[0]),wz(to[1])-wz(from[1]));
@@ -62,7 +72,7 @@ const exteriorStops=[
  stop('pond','external','Lago do Bloco Jardim',[244,366],[230,381],'A faixa de água acompanha o jardim até o bloco. Um pequeno canteiro fica no centro da lâmina.',0,-.32),
  stop('garden-pergolas','external','Pergolados do jardim',[76,443],[92,432],'Dois pergolados de madeira, um de cada lado da calçada junto ao Bloco Jardim.'),
  stop('courtyard','external','Pátio interno',[526,174],[527,86],'Praça central, árvores floridas e pergolado entre as alas do Bloco Pátio.'),
- stop('sport','external','Quadra e campo',[541,427],[529,498],'A curva passa entre a quadra poliesportiva e o campo e segue até a portaria.'),
+ stop('sport','external','Quadra e campo',[528.7,466],[529,498],'A curva passa entre a quadra poliesportiva e o campo e segue até a portaria.'),
  stop('field','external','Campo gramado',[601,507],[546,493],'As traves estão sobre as linhas de gol. As redes se estendem para trás das duas metas.'),
  stop('pergola','external','Pergolado do lazer',[572,305],[526,305],'Área sombreada voltada para o deck e para a água.'),
  stop('north-stairs','external','Escada do passeio norte',[381,229],[381,160],'Siga em frente para subir pelos patamares até o passeio alto.')
@@ -203,7 +213,8 @@ export function createScene(host){
  try{renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}
  catch{return null}
  host.append(renderer.domElement);
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.72));
+ const touchDisplay=matchMedia('(pointer: coarse)').matches;
+ renderer.setPixelRatio(Math.min(devicePixelRatio,touchDisplay?1.42:1.72));
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=T.PCFShadowMap;
  renderer.shadowMap.autoUpdate=false;
@@ -231,7 +242,8 @@ export function createScene(host){
  const sun=new T.DirectionalLight(0xffe6cb,3.15);
  sun.position.set(-52,83,44);
  sun.castShadow=true;
- sun.shadow.mapSize.set(2048,2048);
+ const shadowSize=Math.min(renderer.capabilities.maxTextureSize,touchDisplay?2048:3072);
+ sun.shadow.mapSize.set(shadowSize,shadowSize);
  Object.assign(sun.shadow.camera,{left:-72,right:72,top:72,bottom:-72,near:1,far:195});
  sun.shadow.normalBias=.035;
  sun.shadow.bias=-.00035;
@@ -340,6 +352,14 @@ export function createScene(host){
  const stairs=[];
  const stairOpenings=[[],[],[]];
  const planted=[];
+ function walkEdgeNear(x,z,limit){
+  let edge=null,closest=limit;
+  for(const candidate of walkEdges){
+   const gap=segmentDistance(x,z,candidate);
+   if(gap<closest){edge=candidate;closest=gap;}
+  }
+  return edge;
+ }
  function locateOnLawn(px,pz,radius,maxMove,edgeSeat=false){
   const [x,z]=pt([px,pz]);
   for(let distance=0;distance<=maxMove;distance+=.24){
@@ -349,11 +369,7 @@ export function createScene(host){
     const u=x+cos(direction)*distance,v=z+sin(direction)*distance;
     if(!fitsLawn(u,v,radius+.09)||planted.some(p=>Math.hypot(u-p.x,v-p.z)<radius+p.radius))continue;
     if(!edgeSeat){planted.push({x:u,z:v,radius});return [u,v];}
-    let edge=null,closest=radius+.80;
-    for(const candidate of walkEdges){
-     const gap=segmentDistance(u,v,candidate);
-     if(gap<closest){edge=candidate;closest=gap;}
-    }
+    const edge=walkEdgeNear(u,v,radius+.80);
     if(!edge)continue;
     const [a,b]=edge;
     const tangent=Math.atan2(a[1]-b[1],b[0]-a[0]);
@@ -1369,7 +1385,7 @@ export function createScene(host){
    }
   }
  }
- function shrub(px,pz,h=.7,lift=0){
+ function shrub(px,pz,h=.7,lift=0,tones=palette){
   const [x,z]=pt([px,pz]),base=gradeAt(x,z)+lift;
   for(let sprig=0;sprig<6;sprig++){
    const a=sprig*2.399,reach=h*(.28+.26*random());
@@ -1380,7 +1396,7 @@ export function createScene(host){
     const point=new T.Vector3(tip.x+cos(direction)*distance,tip.y+(random()-.55)*h*.47,tip.z+sin(direction)*distance);
     const tilt=new T.Vector3(cos(direction)*.72,.42+random()*.44,sin(direction)*.72).normalize();
     const size=h*(.085+.11*random());
-    vegetationLeaf(point,size,size*1.7,palette[(sprig+j)%palette.length],tilt,direction);
+    vegetationLeaf(point,size,size*1.7,tones[(sprig+j)%tones.length],tilt,direction);
    }
   }
  }
@@ -1389,6 +1405,48 @@ export function createScene(host){
   if(!location)return;
   shrub(...toPixels(location),height);
   if(height>.52)barrier(0,...location,height*1.40,height*1.40);
+ }
+ const soilMaterial=mat(0x65503d,{map:grassMap,roughness:.96});
+ const borderPalette=[0x39563a,0x52723d,0x80944d,0x9ba658,0x627d45];
+ const bloomPalette=[0x40543d,0x64814e,0x879855,0xe0b8a5,0xc68489,0xd7c48c];
+ function borderBed(px,pz,index){
+  const [seedX,seedZ]=pt([px,pz]);
+  const halfLength=1.02+(index%5)*.17,halfDepth=.50+(index%3)*.06;
+  for(let distance=0;distance<=2.7;distance+=.23){
+   const samples=Math.max(1,Math.ceil(distance*25));
+   for(let j=0;j<samples;j++){
+    const bearing=j*2*PI/samples;
+    const x=seedX+cos(bearing)*distance,z=seedZ+sin(bearing)*distance;
+    if(!fitsLawn(x,z,halfDepth+.08))continue;
+    const edge=walkEdgeNear(x,z,halfDepth+1.12);
+    if(!edge)continue;
+    const [a,b]=edge,angle=Math.atan2(a[1]-b[1],b[0]-a[0]);
+    const at=(u,v)=>[x+u*cos(angle)+v*sin(angle),z-u*sin(angle)+v*cos(angle)];
+    const rings=Array.from({length:9},(_,i)=>{
+     const u=(i/4-1)*halfLength;
+     const [qx,qz]=at(u,0);
+     return {x:qx,z:qz,radius:.19+halfDepth*Math.sqrt(1-(u/halfLength)**2)};
+    });
+    if(rings.some(p=>!fitsLawn(p.x,p.z,p.radius)||
+     planted.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<p.radius+q.radius)))continue;
+    const contour=Array.from({length:28},(_,i)=>{
+     const phase=i*2*PI/28,variation=1+.05*sin(phase*3+index);
+     return at(halfLength*variation*cos(phase),halfDepth*variation*sin(phase));
+    });
+    const base=gradeAt(x,z)+.016;
+    const soil=surface(contour,base+.01,soilMaterial);
+    soil.name='Canteiro de passeio';
+    planted.push(...rings);
+    for(let i=0;i<7;i++){
+     const u=(i-3)*halfLength*.243;
+     const [plantX,plantZ]=toPixels(at(u,(i%2-.5)*halfDepth*.45));
+     const tone=index%3===0&&i>=2&&i<=4?bloomPalette:borderPalette;
+     shrub(plantX,plantZ,.27+(i%3)*.09,.028,tone);
+    }
+    return true;
+   }
+  }
+  return false;
  }
  function palm(px,pz,height,inPool=false,lift=0){
   const [x,z]=pt([px,pz]);
@@ -1439,6 +1497,18 @@ export function createScene(host){
   [603,362,4.3],[642,381,4.4],[591,440,3.0],[573,376,2.7],[676,365,3.1],
  ];
  for(const [x,z,h,flower] of treePositions)tree(x,z,h,flower);
+ const gardenEdges=[
+  [54,255],[72,302],[73,335],[63,365],[67,409],[87,478],[118,497],[149,523],[200,523],
+  [241,507],[273,507],[314,519],[361,519],[404,522],[451,528],[489,528],[517,525],
+  [530,501],[530,481],[526,463],[531,443],[546,433],[568,435],[592,432],[623,421],
+  [650,406],[651,382],[664,358],[665,351],[650,301],[617,276],[560,273],[469,271],
+  [409,281],[387,271],[353,268],[318,262],[289,257],[255,267],[228,321],[197,348],[181,368],
+  [143,267],[188,263],[220,272],[395,51],[441,49],[482,57],[529,65],[573,51],
+  [613,42],[650,71],[674,99],[675,141],[661,165],[641,175],[577,146],[514,169],[474,149]
+ ];
+ let beds=0;
+ for(const [index,[x,z]] of gardenEdges.entries())if(borderBed(x,z,index))beds++;
+ host.dataset.borderBeds=String(beds);
  for(const [x,z,h] of [[194,389,.70],[200,393,.57],[207,392,.62],[214,384,.56],[216,342,.64]])gardenShrub(x,z,h);
  for(let i=0;i<24;i++){
   if(50+24*i<532)gardenShrub(50+24*i,535,.62+random()*.30);

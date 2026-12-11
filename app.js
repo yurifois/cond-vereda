@@ -1,9 +1,23 @@
-import { createScene, focusAreas, tourStops, floorElevation, planTrace } from './scene.js';
+import { createScene, focusAreas, overviewBounds, tourStops, floorElevation, planTrace } from './scene.js';
 
 const $=selector=>document.querySelector(selector);
 const host=$('#view');
 const status=$('#status');
 const reference=$('#reference');
+const menuToggle=$('#menu-toggle');
+const viewMenu=$('#view-menu');
+function setMenu(open,focus=false){
+ viewMenu.hidden=!open;
+ menuToggle.setAttribute('aria-expanded',String(open));
+ if(focus)menuToggle.focus({preventScroll:true});
+}
+menuToggle.addEventListener('click',()=>setMenu(viewMenu.hidden));
+document.addEventListener('pointerdown',event=>{
+ if(!viewMenu.hidden&&!reference.open&&!viewMenu.contains(event.target)&&!menuToggle.contains(event.target))setMenu(false);
+});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!viewMenu.hidden&&!reference.open)setMenu(false,true);
+});
 $('#open-reference').addEventListener('click',()=>reference.showModal());
 reference.addEventListener('click',event=>{if(event.target===reference)reference.close()});
 const overlay=$('#reference-overlay');
@@ -23,7 +37,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const stage=createScene(host);
 if(!stage){
  status.textContent='O 3D precisa de WebGL. A planta de referência está disponível.';
- for(const button of document.querySelectorAll('.workbench button'))button.disabled=true;
+ for(const button of document.querySelectorAll('.workbench button:not(#menu-toggle):not(#open-reference)'))button.disabled=true;
 }else{
  activate(stage);
 }
@@ -51,10 +65,8 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
  const walker={x:0,y:1.82,z:0,yaw:0,pitch:0,level:0};
  let mode='orbit',dragMode='rotate',floor='all',area=focusAreas[0],zone='external',visit=tourStops[0],visible=true;
 
- function annotate({name,type,copy},title=name){
+ function annotate({name,copy},title=name){
   $('#view-title').textContent=title;
-  $('#selected-type').textContent=type.toLocaleUpperCase('pt-BR');
-  $('#selected-name').textContent=name;
   $('#selected-copy').textContent=copy;
  }
  function pressOnly(buttons,value,key){
@@ -93,14 +105,14 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   host.dataset.floorView=value;
  }
  function resetCamera(){
-  orbit.yaw=.75;
-  orbit.pitch=floor==='all'?.77:.96;
+  orbit.yaw=camera.aspect<.8?.35:.75;
+  orbit.pitch=floor==='all'?(camera.aspect<.8?.70:.77):.96;
   changeZoom(1/orbit.zoom);
   centerCamera();
  }
  function centerCamera(){
   [orbit.x,orbit.z]=worldPoint(area.point);
-  orbit.y=floor==='all'?1.7:floorElevation(Number(floor),area.id)+1.05;
+  orbit.y=floor==='all'?2.8:floorElevation(Number(floor),area.id)+1.05;
   reportTarget();
  }
  function reportTarget(){
@@ -111,7 +123,32 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   orbit.zoom=clamp(orbit.zoom*factor,.60,maxZoom);
   host.dataset.zoom=orbit.zoom.toFixed(2);
  }
- function cameraDistance(zoom){return area.radius*Math.max(1,1.12/camera.aspect)/zoom;}
+ function cameraFrame(zoom,{yaw,pitch}=displayed){
+  if(area.id!=='overview')return {distance:area.radius*Math.max(1,.92/camera.aspect)/zoom,x:0,y:0,z:0};
+  const [tx,tz]=worldPoint(area.point);
+  const tanHalf=Math.tan(43*Math.PI/360);
+  const sinYaw=Math.sin(yaw),cosYaw=Math.cos(yaw),sinPitch=Math.sin(pitch),cosPitch=Math.cos(pitch);
+  const halfWidth=tanHalf*camera.aspect*.93,halfHeight=tanHalf*.82;
+  let right=-Infinity,left=-Infinity,top=-Infinity,bottom=-Infinity;
+  for(const [px,py,pz] of overviewBounds){
+   const x=px-tx,y=py-2.8,z=pz-tz;
+   const across=x*cosYaw-z*sinYaw,along=x*sinYaw+z*cosYaw;
+   const depth=along*cosPitch+y*sinPitch;
+   const up=y*cosPitch-along*sinPitch;
+   right=Math.max(right,depth+across/halfWidth);
+   left=Math.max(left,depth-across/halfWidth);
+   top=Math.max(top,depth+up/halfHeight);
+   bottom=Math.max(bottom,depth-up/halfHeight);
+  }
+  const shiftX=(right-left)*halfWidth/2,shiftY=(top-bottom)*halfHeight/2;
+  return {
+   distance:Math.max(1.85,Math.max(right+left,top+bottom)/(2*zoom)),
+   x:shiftX*cosYaw-shiftY*sinYaw*sinPitch,
+   y:shiftY*cosPitch,
+   z:-shiftX*sinYaw-shiftY*cosYaw*sinPitch
+  };
+ }
+ function cameraDistance(zoom){return cameraFrame(zoom).distance;}
  function panView(dx,dy){
   // Use the camera plane so the model follows the pointer even when the view is tilted.
   const {yaw,pitch,zoom}=displayed;
@@ -141,7 +178,10 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   pressOnly(zoneButtons,zone,'zone');
   const options=tourStops.filter(stop=>stop.zone===zone);
   const chosen=options.find(stop=>stop.id===visit.id)??options[0];
-  tourButtons.replaceChildren(...options.map(stop=>locationButton(stop.name,stop.id,chosen===stop,()=>selectVisit(stop))));
+  tourButtons.replaceChildren(...options.map(stop=>locationButton(stop.name,stop.id,chosen===stop,()=>{
+   selectVisit(stop);
+   setMenu(false,true);
+  })));
   selectVisit(chosen);
  }
  function selectMode(next){
@@ -165,6 +205,7 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
  focusButtons.replaceChildren(...focusAreas.map(next=>locationButton(next.name,next.id,area===next,()=>{
   if(floor!=='all'&&!['overview','garden','patio'].includes(next.id))selectFloor('all');
   selectArea(next);
+  setMenu(false,true);
  })));
  for(const button of modeButtons){
   const activateMode=()=>{if(mode!==button.dataset.mode)selectMode(button.dataset.mode);};
@@ -173,7 +214,10 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
    if(event.pointerType==='touch'&&event.isPrimary)activateMode();
   });
  }
- for(const button of floorButtons)button.addEventListener('click',()=>selectFloor(button.dataset.floor));
+ for(const button of floorButtons)button.addEventListener('click',()=>{
+  selectFloor(button.dataset.floor);
+  setMenu(false,true);
+ });
  for(const button of zoneButtons)button.addEventListener('click',()=>selectZone(button.dataset.zone));
  for(const button of document.querySelectorAll('[data-zoom]'))button.addEventListener('click',()=>changeZoom(Number(button.dataset.zoom)>0?1.24:1/1.24));
  $('#reset-view').addEventListener('click',resetCamera);
@@ -314,8 +358,10 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   }else{
    const inertia=reduced?1:.17;
    for(const key of Object.keys(displayed))displayed[key]=mix(displayed[key],orbit[key],inertia);
-   const {x,y,z,yaw,pitch,zoom}=displayed;
-   const distance=cameraDistance(zoom);
+   const {yaw,pitch,zoom}=displayed;
+   const fit=cameraFrame(zoom);
+   const x=displayed.x+fit.x,y=displayed.y+fit.y,z=displayed.z+fit.z;
+   const distance=fit.distance;
    const horizontal=distance*Math.cos(pitch);
    camera.position.set(x+Math.sin(yaw)*horizontal,y+distance*Math.sin(pitch),z+Math.cos(yaw)*horizontal);
    camera.lookAt(x,y,z);
