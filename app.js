@@ -60,22 +60,22 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
  const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
  const mix=(a,b,t)=>a+(b-a)*t;
  const worldPoint=([x,z])=>[(x-367)/8,(z-285)/8];
- const orbit={yaw:.75,pitch:.77,zoom:1,x:0,y:1.7,z:0};
+ const maxPitch=Math.PI/2-.001;
+ const orbit={yaw:.75,pitch:.77,zoom:1,x:0,y:1.7,z:0,radius:123};
  const displayed={...orbit};
+ const orbitKeys=Object.keys(orbit);
  const walker={x:0,y:1.82,z:0,yaw:0,pitch:0,level:0};
  let mode='orbit',dragMode='rotate',floor='all',area=focusAreas[0],zone='external',visit=tourStops[0],visible=true;
+ let fitYaw=.75,fitPitch=.77,fitAspect=camera.aspect;
 
- function annotate({name,copy},title=name){
-  $('#view-title').textContent=title;
-  $('#selected-copy').textContent=copy;
- }
  function pressOnly(buttons,value,key){
   for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset[key]===value));
  }
- function locationButton(name,id,selected,callback){
+ function locationButton({name,id,copy},selected,callback){
   const button=document.createElement('button');
   button.type='button';
   button.dataset.location=id;
+  button.title=copy;
   button.setAttribute('aria-pressed',String(selected));
   const label=document.createElement('span');
   const arrow=document.createElement('span');
@@ -90,48 +90,52 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   area=next;
   resetCamera();
   pressOnly(focusButtons.children,area.id,'location');
-  annotate(area,floor==='all'?area.name:`${area.name} · ${floorName()}`);
  }
- function floorName(){return floor==='0'?'Térreo':`${floor}º andar`;}
  function selectFloor(value){
   floor=value;
   pressOnly(floorButtons,value,'floor');
   if(value!=='all'&&!['overview','garden','patio'].includes(area.id))selectArea(focusAreas[0]);
-  changeZoom(1/orbit.zoom);
-  orbit.pitch=value==='all'?.77:.96;
-  centerCamera();
+  resetCamera();
   renderMode(mode,floor);
-  annotate(area,value==='all'?area.name:`${area.name} · ${floorName()}`);
   host.dataset.floorView=value;
  }
  function resetCamera(){
-  orbit.yaw=camera.aspect<.8?.35:.75;
+  const yaw=camera.aspect<.8?.35:.75;
+  turnTo(yaw);
   orbit.pitch=floor==='all'?(camera.aspect<.8?.70:.77):.96;
+  fitYaw=yaw;
+  fitPitch=orbit.pitch;
+  fitAspect=camera.aspect;
+  const fit=fitArea();
+  orbit.radius=fit.radius;
+  orbit.x=fit.x;
+  orbit.y=fit.y;
+  orbit.z=fit.z;
   changeZoom(1/orbit.zoom);
-  centerCamera();
- }
- function centerCamera(){
-  [orbit.x,orbit.z]=worldPoint(area.point);
-  orbit.y=floor==='all'?2.8:floorElevation(Number(floor),area.id)+1.05;
   reportTarget();
+ }
+ function turnTo(yaw){
+  const delta=yaw-displayed.yaw;
+  orbit.yaw=displayed.yaw+Math.atan2(Math.sin(delta),Math.cos(delta));
  }
  function reportTarget(){
   host.dataset.target=[orbit.x,orbit.y,orbit.z].map(value=>value.toFixed(3)).join(',');
  }
  function changeZoom(factor){
-  const maxZoom=Math.min(24,cameraDistance(1)/1.85);
+  const maxZoom=Math.min(24,orbit.radius/1.85);
   orbit.zoom=clamp(orbit.zoom*factor,.60,maxZoom);
   host.dataset.zoom=orbit.zoom.toFixed(2);
  }
- function cameraFrame(zoom,{yaw,pitch}=displayed){
-  if(area.id!=='overview')return {distance:area.radius*Math.max(1,.92/camera.aspect)/zoom,x:0,y:0,z:0};
+ function fitArea(){
   const [tx,tz]=worldPoint(area.point);
+  const ty=floor==='all'?2.8:floorElevation(Number(floor),area.id)+1.05;
+  if(area.id!=='overview')return {radius:area.radius*Math.max(1,.92/camera.aspect),x:tx,y:ty,z:tz};
   const tanHalf=Math.tan(43*Math.PI/360);
-  const sinYaw=Math.sin(yaw),cosYaw=Math.cos(yaw),sinPitch=Math.sin(pitch),cosPitch=Math.cos(pitch);
+  const sinYaw=Math.sin(fitYaw),cosYaw=Math.cos(fitYaw),sinPitch=Math.sin(fitPitch),cosPitch=Math.cos(fitPitch);
   const halfWidth=tanHalf*camera.aspect*.93,halfHeight=tanHalf*.82;
   let right=-Infinity,left=-Infinity,top=-Infinity,bottom=-Infinity;
   for(const [px,py,pz] of overviewBounds){
-   const x=px-tx,y=py-2.8,z=pz-tz;
+   const x=px-tx,y=py-ty,z=pz-tz;
    const across=x*cosYaw-z*sinYaw,along=x*sinYaw+z*cosYaw;
    const depth=along*cosPitch+y*sinPitch;
    const up=y*cosPitch-along*sinPitch;
@@ -142,17 +146,17 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   }
   const shiftX=(right-left)*halfWidth/2,shiftY=(top-bottom)*halfHeight/2;
   return {
-   distance:Math.max(1.85,Math.max(right+left,top+bottom)/(2*zoom)),
-   x:shiftX*cosYaw-shiftY*sinYaw*sinPitch,
-   y:shiftY*cosPitch,
-   z:-shiftX*sinYaw-shiftY*cosYaw*sinPitch
+   radius:Math.max(right+left,top+bottom)/2,
+   x:tx+shiftX*cosYaw-shiftY*sinYaw*sinPitch,
+   y:ty+shiftY*cosPitch,
+   z:tz-shiftX*sinYaw-shiftY*cosYaw*sinPitch
   };
  }
- function cameraDistance(zoom){return cameraFrame(zoom).distance;}
+ function cameraDistance(){return Math.max(1.85,displayed.radius/displayed.zoom);}
  function panView(dx,dy){
   // Use the camera plane so the model follows the pointer even when the view is tilted.
-  const {yaw,pitch,zoom}=displayed;
-  const scale=2*cameraDistance(zoom)*Math.tan(camera.fov*Math.PI/360)/Math.max(1,host.clientHeight);
+  const {yaw,pitch}=displayed;
+  const scale=2*cameraDistance()*Math.tan(camera.fov*Math.PI/360)/Math.max(1,host.clientHeight);
   const alongRight=-dx*scale,alongUp=dy*scale;
   const pitched=alongUp*Math.sin(pitch);
   orbit.x+=alongRight*Math.cos(yaw)-pitched*Math.sin(yaw);
@@ -171,14 +175,13 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   walker.pitch=next.pitch;
   host.dataset.visit=visit.id;
   pressOnly(tourButtons.children,visit.id,'location');
-  annotate({name:next.name,copy:next.copy,type:next.zone==='external'?'Ao ar livre':next.zone==='garden'?'Bloco Jardim':'Bloco Pátio'});
  }
  function selectZone(next){
   zone=next;
   pressOnly(zoneButtons,zone,'zone');
   const options=tourStops.filter(stop=>stop.zone===zone);
   const chosen=options.find(stop=>stop.id===visit.id)??options[0];
-  tourButtons.replaceChildren(...options.map(stop=>locationButton(stop.name,stop.id,chosen===stop,()=>{
+  tourButtons.replaceChildren(...options.map(stop=>locationButton(stop,chosen===stop,()=>{
    selectVisit(stop);
    setMenu(false,true);
   })));
@@ -199,10 +202,12 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   clearWalk();
   renderMode(mode,floor);
   camera.fov=isTour?67:43;
+  camera.near=isTour?.09:.32;
+  camera.far=isTour?480:1400;
   camera.updateProjectionMatrix();
-  if(isTour)selectZone(zone);else annotate(area,floor==='all'?area.name:`${area.name} · ${floorName()}`);
+  if(isTour)selectZone(zone);
  }
- focusButtons.replaceChildren(...focusAreas.map(next=>locationButton(next.name,next.id,area===next,()=>{
+ focusButtons.replaceChildren(...focusAreas.map(next=>locationButton(next,area===next,()=>{
   if(floor!=='all'&&!['overview','garden','patio'].includes(next.id))selectFloor('all');
   selectArea(next);
   setMenu(false,true);
@@ -221,7 +226,7 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
  for(const button of zoneButtons)button.addEventListener('click',()=>selectZone(button.dataset.zone));
  for(const button of document.querySelectorAll('[data-zoom]'))button.addEventListener('click',()=>changeZoom(Number(button.dataset.zoom)>0?1.24:1/1.24));
  $('#reset-view').addEventListener('click',resetCamera);
- $('#top-view').addEventListener('click',()=>{orbit.yaw=0;orbit.pitch=1.57;});
+ $('#top-view').addEventListener('click',()=>{turnTo(0);orbit.pitch=maxPitch;});
  moveButton.addEventListener('click',()=>{
   dragMode=dragMode==='rotate'?'pan':'rotate';
   host.dataset.drag=dragMode;
@@ -263,7 +268,7 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   }else if(p.middle||event.shiftKey||dragMode==='pan')panView(dx,dy);
   else{
    orbit.yaw-=dx*.009;
-   orbit.pitch=clamp(orbit.pitch+dy*.006,.22,1.53);
+   orbit.pitch=clamp(orbit.pitch+dy*.006,.22,maxPitch);
   }
  });
  for(const type of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(type,event=>{
@@ -287,8 +292,8 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
   }else if(panKeys[event.key]&&(event.shiftKey||dragMode==='pan'))panView(...panKeys[event.key]);
   else if(event.key==='ArrowLeft')orbit.yaw-=.17;
   else if(event.key==='ArrowRight')orbit.yaw+=.17;
-  else if(event.key==='ArrowUp')orbit.pitch=clamp(orbit.pitch+.12,.22,1.53);
-  else if(event.key==='ArrowDown')orbit.pitch=clamp(orbit.pitch-.12,.22,1.53);
+  else if(event.key==='ArrowUp')orbit.pitch=clamp(orbit.pitch+.12,.22,maxPitch);
+  else if(event.key==='ArrowDown')orbit.pitch=clamp(orbit.pitch-.12,.22,maxPitch);
   else if(event.key==='Home')resetCamera();
   else if(['+','='].includes(event.key))changeZoom(1.22);
   else if(['-','−'].includes(event.key))changeZoom(1/1.22);
@@ -341,7 +346,13 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
  let first=true;
  function frame(time){
   requestAnimationFrame(frame);
-  if(!visible||document.hidden||time-last<28)return;
+  if(!visible||document.hidden)return;
+  if(mode==='orbit'&&fitAspect!==camera.aspect){
+   fitAspect=camera.aspect;
+   orbit.radius=fitArea().radius;
+  }
+  const moving=mode==='orbit'&&(pointers.size||orbitKeys.some(key=>Math.abs(orbit[key]-displayed[key])>.0005));
+  if(!moving&&time-last<28)return;
   const delta=Math.min(.065,(time-last)/1000);
   last=time;
   if(mode==='tour'){
@@ -356,12 +367,10 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
    host.dataset.walkLevel=String(level);
    host.dataset.walkElevation=height.toFixed(2);
   }else{
-   const inertia=reduced?1:.17;
-   for(const key of Object.keys(displayed))displayed[key]=mix(displayed[key],orbit[key],inertia);
-   const {yaw,pitch,zoom}=displayed;
-   const fit=cameraFrame(zoom);
-   const x=displayed.x+fit.x,y=displayed.y+fit.y,z=displayed.z+fit.z;
-   const distance=fit.distance;
+   const inertia=reduced?1:1-Math.exp(-delta*(pointers.size?26:18));
+   for(const key of orbitKeys)displayed[key]=mix(displayed[key],orbit[key],inertia);
+   const {x,y,z,yaw,pitch}=displayed;
+   const distance=cameraDistance();
    const horizontal=distance*Math.cos(pitch);
    camera.position.set(x+Math.sin(yaw)*horizontal,y+distance*Math.sin(pitch),z+Math.cos(yaw)*horizontal);
    camera.lookAt(x,y,z);
@@ -374,5 +383,6 @@ function activate({camera,draw,stepWalker,walkHeight,setMode:renderMode}){
  selectArea(area);
  selectFloor('all');
  selectMode('orbit');
+ Object.assign(displayed,orbit);
  requestAnimationFrame(frame);
 }
