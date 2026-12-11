@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#f4f4eb">
+ <title>Vereda — Condomínio em 3D</title>
+ <link rel="icon" href="assets/vereda.svg" type="image/svg+xml">
+ <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+ <a class="skip" href="#explorar">Ir para a maquete</a>
+ <header class="masthead">
+  <a class="wordmark" href="#" aria-label="Vereda, início"><img src="assets/vereda.svg" alt="" width="33" height="33"><span>VEREDA<small>CONDOMÍNIO RESIDENCIAL</small></span></a>
+  <button class="reference-button" id="open-reference" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg> Planta de referência</button>
+ </header>
+ <main id="explorar">
+  <header class="intro">
+   <div><p class="eyebrow">ESTUDO DE IMPLANTAÇÃO</p><h1>Condomínio <em>Vereda.</em></h1></div>
+   <p>Explore os jardins, as áreas de lazer e o interior dos dois blocos. Gire a maquete ou caminhe pelo condomínio em primeira pessoa.</p>
+  </header>
+  <div class="workbench">
+   <div class="mode-switch" role="group" aria-label="Modo de exploração">
+    <button type="button" data-mode="orbit" aria-pressed="true" aria-controls="orbit-panel">Maquete 3D</button>
+    <button type="button" data-mode="tour" aria-pressed="false" aria-controls="tour-panel">Tour virtual</button>
+   </div>
+   <section class="visual" aria-label="Visualização do condomínio">
+    <div id="frame" class="frame">
+     <div id="view" tabindex="0" role="group" aria-label="Maquete interativa do Condomínio Vereda" aria-describedby="controls-help">
+      <img class="fallback" src="assets/implantacao.jpg" alt="Vista superior de referência, com dois blocos em V, jardins, piscina e quadras" width="736" height="573">
+      <p id="status" role="status">Carregando a maquete 3D…</p>
+     </div>
+     <div class="frame-title"><span class="live-dot"></span><span id="view-title">Condomínio completo</span></div>
+     <div class="compass" aria-hidden="true" title="Norte de referência"><span>N</span><svg viewBox="0 0 40 40"><path d="M20 7 29 30 20 25 11 30Z"/></svg></div>
+     <div id="walk-touch" class="walk-touch" hidden aria-label="Controles de caminhada">
+      <div class="pad">
+       <button type="button" data-walk="forward" aria-label="Avançar">↑</button>
+       <button type="button" data-walk="left" aria-label="Deslocar para a esquerda">←</button>
+       <button type="button" data-walk="back" aria-label="Recuar">↓</button>
+       <button type="button" data-walk="right" aria-label="Deslocar para a direita">→</button>
+      </div>
+      <div class="turn">
+       <button type="button" data-walk="turn-left" aria-label="Olhar à esquerda">↶</button>
+       <button type="button" data-walk="turn-right" aria-label="Olhar à direita">↷</button>
+      </div>
+     </div>
+     <div class="camera-tools" id="camera-tools" aria-label="Controles da maquete">
+      <button type="button" id="move-view" aria-label="Mover vista" aria-pressed="false" title="Ativar ou desativar o arraste para mover">
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg><span>Mover</span>
+      </button>
+      <button type="button" id="top-view" aria-label="Vista superior" title="Vista superior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3M12 8v8m-4-4h8"/></svg></button>
+      <button type="button" data-zoom="1" aria-label="Aproximar" title="Aproximar">+</button>
+      <button type="button" data-zoom="-1" aria-label="Afastar" title="Afastar">−</button>
+      <button type="button" id="reset-view" aria-label="Restaurar vista" title="Restaurar vista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a9 9 0 1 1 1 10M3 3v6h6"/></svg></button>
+     </div>
+    </div>
+    <p class="help" id="controls-help">Arraste para girar. Para mover a vista, segure a roda do mouse e arraste, deslize com dois dedos ou ative Mover. Use a roda, pinça ou + e − para dar zoom.</p>
+   </section>
+   <aside class="panel" aria-label="Opções de exploração">
+    <div id="orbit-panel">
+     <section class="panel-group">
+      <h2>Exibir</h2>
+      <div class="floors" role="group" aria-label="Pavimentos">
+       <button type="button" data-floor="all" aria-pressed="true">Completo</button>
+       <button type="button" data-floor="0" aria-pressed="false">Térreo</button>
+       <button type="button" data-floor="1" aria-pressed="false">1º andar</button>
+       <button type="button" data-floor="2" aria-pressed="false">2º andar</button>
+      </div>
+     </section>
+     <section class="panel-group">
+      <h2>Enquadrar</h2>
+      <div id="focus-buttons" class="locations" aria-label="Enquadrar uma área"></div>
+     </section>
+    </div>
+    <div id="tour-panel" hidden>
+     <section class="panel-group">
+      <h2>Visitar</h2>
+      <div class="floors" id="tour-zones" role="group" aria-label="Áreas do tour">
+       <button type="button" data-zone="external" aria-pressed="true">Áreas externas</button>
+       <button type="button" data-zone="garden" aria-pressed="false">Bloco Jardim</button>
+       <button type="button" data-zone="patio" aria-pressed="false">Bloco Pátio</button>
+      </div>
+      <div id="tour-buttons" class="locations" aria-label="Pontos de visita"></div>
+     </section>
+    </div>
+    <div class="selection" aria-live="polite">
+     <p class="eyebrow" id="selected-type">IMPLANTAÇÃO</p>
+     <h2 id="selected-name">Conjunto residencial</h2>
+     <p id="selected-copy">Blocos residenciais entre pátios ajardinados, piscina orgânica e áreas esportivas.</p>
+    </div>
+   </aside>
+  </div>
+  <footer><span>Vereda · Maquete conceitual</span><p>Implantação interpretada a partir da imagem fornecida. Alturas e interiores são propostas para a visualização.</p></footer>
+ </main>
+ <dialog id="reference">
+  <div class="dialog-head"><h2>Implantação de referência</h2><button type="button" id="trace-toggle" aria-controls="reference-overlay" aria-pressed="false">Sobrepor traçado</button><form method="dialog"><button type="submit" aria-label="Fechar planta">×</button></form></div>
+  <div class="reference-image">
+   <img src="assets/implantacao.jpg" alt="Planta de referência do condomínio. Bloco Jardim ao sudoeste, Bloco Pátio ao nordeste e lazer a sudeste." width="736" height="573">
+   <svg id="reference-overlay" viewBox="0 0 736 573" aria-label="Traçado da maquete sobre a implantação" aria-hidden="true"></svg>
+  </div>
+  <p class="help reference-caption">A sobreposição mostra os contornos usados na maquete. As cotas de altura são estimadas pela leitura dos desníveis da imagem.</p>
+ </dialog>
+ <script type="module" src="app.js"></script>
+</body>
+</html>
